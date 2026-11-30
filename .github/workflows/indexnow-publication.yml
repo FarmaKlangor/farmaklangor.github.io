@@ -1,0 +1,56 @@
+name: Notify search engines after verified Knowledge publication
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '**/index.html'
+      - 'sitemap*.xml'
+      - 'scripts/indexnow_publish.py'
+      - '.github/workflows/indexnow-publication.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - '**/index.html'
+      - 'sitemap*.xml'
+      - 'scripts/indexnow_publish.py'
+      - '.github/workflows/indexnow-publication.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: indexnow-publication-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify-and-notify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Validate URL mapping, key and sitemap
+        run: python scripts/indexnow_publish.py --self-test
+      - name: Verify live changes and notify IndexNow
+        if: github.event_name == 'push'
+        env:
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+        run: python scripts/indexnow_publish.py --before "$BEFORE" --after "$AFTER" --auto-initial
+      - name: Manually retry recently published pages
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+        run: python scripts/indexnow_publish.py --recent
+      - name: Retain receipt
+        if: always() && github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: indexnow-receipt-${{ github.run_id }}
+          path: ${{ runner.temp }}/indexnow-report.json
+          if-no-files-found: ignore
+          retention-days: 30
