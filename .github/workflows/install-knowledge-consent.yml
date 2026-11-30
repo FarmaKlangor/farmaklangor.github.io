@@ -7,6 +7,7 @@ on:
       - 'bfl-knowledge-consent.js'
       - 'scripts/install-consent-pages.mjs'
       - 'scripts/install-consent-pages.test.mjs'
+      - 'scripts/knowledge-analytics.test.mjs'
       - '.github/workflows/install-knowledge-consent.yml'
   pull_request:
     branches: [main]
@@ -15,6 +16,7 @@ on:
       - 'bfl-knowledge-consent.js'
       - 'scripts/install-consent-pages.mjs'
       - 'scripts/install-consent-pages.test.mjs'
+      - 'scripts/knowledge-analytics.test.mjs'
       - '.github/workflows/install-knowledge-consent.yml'
   workflow_dispatch:
 permissions:
@@ -31,6 +33,6 @@ jobs:
       - name: Validate privacy script
         run: node --check bfl-knowledge-consent.js
       - name: Test installation and refusal of invalid pages
-        run: node --test scripts/install-consent-pages.test.mjs
+        run: node --test scripts/install-consent-pages.test.mjs scripts/knowledge-analytics.test.mjs
       - name: Check consent protection across every published language
         run: node scripts/install-consent-pages.mjs --check

@@ -24,10 +24,9 @@ if (!dirs.length || files.length === 1) throw new Error('No published language p
 
 const src = '<script src="/bfl-knowledge-consent.js" defer></script>';
 const consentTags = /<script\b[^>]*\bsrc\s*=\s*(["'])\/?bfl-knowledge-consent\.js\1[^>]*>\s*<\/script\s*>/gi;
-const unguarded = 'window.dataLayer.push(payload);';
-const gated = "if (window.BioFarmLabConsent?.getAnalyticsConsent?.() === 'granted') window.dataLayer.push(payload);";
-// Both the original one-line guard and the current block guard are valid.
-const guardBeforePush = /if\s*\(\s*window\.BioFarmLabConsent\?\.getAnalyticsConsent\?\.\(\)\s*===\s*(["'])granted\1\s*\)\s*(?:\{\s*)?$/;
+// These are the old generated page-local listeners. Their only replacement is
+// the shared consent-gated sender, so a click cannot go through two senders.
+const inlineScripts = /<script\b(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script\s*>/gi;
 const changes = [];
 
 // Validate the complete batch before writing, so an invalid page cannot leave a
@@ -39,10 +38,14 @@ for (const file of files) {
   const tags = [...html.matchAll(consentTags)];
   if (tags.length > 1) throw new Error('Duplicate consent tag in ' + file);
   if (!tags.length) html = html.replace('</head>', src + '</head>');
-  if (!html.includes(unguarded)) throw new Error('Tracking event not found in ' + file);
-  const beforeGating = html;
-  html = html.replaceAll(unguarded, (match, offset) =>
-    guardBeforePush.test(beforeGating.slice(0, offset)) ? match : gated);
+  html = html.replace(inlineScripts, (tag, body) => {
+    if (!body.includes('window.dataLayer.push(payload);')) return tag;
+    if (!body.includes('const classifyDestination') || !body.includes("document.addEventListener('click'") || !body.includes('knowledge_')) {
+      throw new Error('Unrecognised page-local analytics in ' + file);
+    }
+    return '';
+  });
+  if (html.includes('window.dataLayer.push(payload);')) throw new Error('Page-local analytics remain in ' + file);
   if (html !== original) changes.push({ file, html });
 }
 
