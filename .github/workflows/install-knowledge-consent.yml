@@ -1,15 +1,26 @@
-name: Install privacy-gated analytics on public Knowledge pages
+name: Validate privacy-gated analytics on all public Knowledge pages
 on:
   push:
     branches: [main]
     paths:
+      - '**/index.html'
       - 'bfl-knowledge-consent.js'
       - 'scripts/install-consent-pages.mjs'
+      - 'scripts/install-consent-pages.test.mjs'
       - '.github/workflows/install-knowledge-consent.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - '**/index.html'
+      - 'bfl-knowledge-consent.js'
+      - 'scripts/install-consent-pages.mjs'
+      - 'scripts/install-consent-pages.test.mjs'
+      - '.github/workflows/install-knowledge-consent.yml'
+  workflow_dispatch:
 permissions:
-  contents: write
+  contents: read
 jobs:
-  install:
+  validate:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -19,11 +30,7 @@ jobs:
           node-version: 22
       - name: Validate privacy script
         run: node --check bfl-knowledge-consent.js
-      - name: Gate analytics across all public pages
-        run: node scripts/install-consent-pages.mjs
-      - name: Save pages
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add index.html de en es fr it pl
-          git diff --cached --quiet || (git commit -m "Enable privacy-gated analytics on all 41 Knowledge pages" && git push origin HEAD:main)
+      - name: Test installation and refusal of invalid pages
+        run: node --test scripts/install-consent-pages.test.mjs
+      - name: Check consent protection across every published language
+        run: node scripts/install-consent-pages.mjs --check
