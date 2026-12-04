@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Compost blend calculator | BioFarmLab</title>
+<meta name="description" content="Calculate a compost blend’s moisture and carbon-to-nitrogen ratio from the wet weight and composition of the materials you have.">
+<link rel="canonical" href="https://wiedza.biofarmlab.pl/en/compost-blend-calculator/">
+<style>
+:root{color:#18241f;background:#f6f7ed;font:100%/1.58 system-ui,sans-serif}
+body{margin:0}main{max-width:62rem;margin:auto;padding:2rem clamp(1rem,4vw,2.4rem)}
+a{color:#285840;text-underline-offset:.2em}h1{font-size:clamp(2rem,4vw,3rem);line-height:1.12;margin:.6rem 0 1rem}
+h2{font-size:1.3rem}fieldset{border:1px solid #becbbe;background:#fff;margin:1rem 0;padding:1rem;border-radius:.75rem}
+legend{font-weight:700;padding:0 .4rem}.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(9rem,1fr));gap:.75rem}
+label{display:flex;flex-direction:column;gap:.2rem;font-weight:600}input{font:inherit;padding:.45rem;border:1px solid #788d7c;border-radius:.4rem;min-width:0}
+button{color:white;background:#22553b;font:inherit;font-weight:700;border:0;border-radius:.45rem;padding:.65rem 1rem;cursor:pointer}
+a:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid #7458a6;outline-offset:3px}
+#results{border-left:.25rem solid #285840;padding-left:1rem;margin:1.2rem 0;white-space:pre-line}
+#results[data-error]{border-color:#9c3128;color:#8b251c}
+.note{max-width:68ch}.target{max-width:13rem;margin:1rem 0}
+</style>
+</head>
+<body>
+<main>
+<nav aria-label="Breadcrumb"><a href="/en/">BioFarmLab Knowledge</a></nav>
+<h1>Compost blend calculator</h1>
+<p class="note">Weigh the materials as they are, then enter their moisture on a wet-weight basis. If you have carbon and nitrogen analyses, enter both percentages on a dry-matter basis. The calculator estimates moisture with or without those analyses.</p>
+<form id="blend">
+<div id="materials"></div>
+<label class="target">Target moisture (%) for water estimate <input id="target" type="number" min="0" max="99.99" step="any" placeholder="Optional"></label>
+<button>Calculate</button>
+</form>
+<div id="results" role="status" aria-live="polite"></div>
+<h2>How the calculation works</h2>
+<p class="note">Blend moisture is the total water mass divided by the total wet mass. The carbon-to-nitrogen ratio divides the combined mass of carbon by the combined mass of nitrogen. For each material, both element masses are calculated from its dry weight. That is why averaging the individual C:N ratios can give the wrong answer.</p>
+<p class="note">Estimate the composition using samples from the materials you will actually mix. Record the date and how the materials were weighed. For a practical example, see <a href="/en/horse-bedding-compost-cycle/">how BioFarmLab turns winter horse bedding into compost</a>. <a href="https://livingsoilshortcut.com/">Living Soil Shortcut</a> includes a compost calculator, a batch journal and a practical course on soil biology.</p>
+<p><a href="https://compost.css.cornell.edu/calc/2.html">Cornell Composting · C:N calculation</a><br><a href="https://compost.css.cornell.edu/calc/moisture_content.html">Cornell Composting · Moisture calculation</a></p>
+</main>
+<script>
+function calculateBlend(materials, target) {
+ const active = materials.filter(row => row.mass !== null);
+ if (!active.length) throw Error('Enter the weight and moisture of at least one material.');
+ const valid = (value, min, max) => Number.isFinite(value) && value >= min && value <= max;
+ let mass = 0, water = 0, carbon = 0, nitrogen = 0;
+ let hasAllAnalysis = true;
+ for (const row of active) {
+  if (!Number.isFinite(row.mass) || row.mass <= 0 || !valid(row.moisture, 0, 100)) throw Error('Each weighed material needs a positive weight and moisture between 0 and 100%.');
+  const moisture = row.moisture / 100;
+  const dryMass = row.mass * (1 - moisture);
+  mass += row.mass;
+  water += row.mass * moisture;
+  if (dryMass === 0) continue;
+  if (row.carbon === null && row.nitrogen === null) {
+   hasAllAnalysis = false;
+   continue;
+  }
+  if (!valid(row.carbon, 0, 100) || !valid(row.nitrogen, 0, 100) || row.carbon + row.nitrogen > 100) throw Error('Enter both dry-matter percentages for each analysed material. Their sum must be at most 100%.');
+  carbon += dryMass * row.carbon / 100;
+  nitrogen += dryMass * row.nitrogen / 100;
+ }
+ if (target !== null && !valid(target, 0, 99.99)) throw Error('Enter a target moisture between 0 and 99.99%.');
+ const moisture = water / mass * 100;
+ return {
+  mass, water, moisture,
+  ratio: hasAllAnalysis && nitrogen > 0 ? carbon / nitrogen : null,
+  waterToAdd: target !== null && target >= moisture ? (mass * target / 100 - water) / (1 - target / 100) : null,
+  needsDryMaterial: target !== null && target < moisture
+ };
+}
+
+const container = document.getElementById('materials');
+const fields = [['mass','Wet weight (kg)',0.01,''],['moisture','Moisture (%)',0,100],['carbon','Carbon (% of dry matter)',0,100],['nitrogen','Nitrogen (% of dry matter)',0,100]];
+for (const index of [1, 2, 3]) {
+ const fieldset = document.createElement('fieldset');
+ const legend = document.createElement('legend');
+ legend.textContent = 'Material ' + index;
+ fieldset.append(legend);
+ const group = document.createElement('div');
+ group.className = 'fields';
+ for (const [name, text, min, max] of fields) {
+  const label = document.createElement('label');
+  label.textContent = text;
+  const input = document.createElement('input');
+  input.id = name + index;
+  input.type = 'number';
+  input.min = String(min);
+  if (max !== '') input.max = String(max);
+  input.step = 'any';
+  label.append(input);
+  group.append(label);
+ }
+ fieldset.append(group);
+ container.append(fieldset);
+}
+const read = id => {
+ const value = document.getElementById(id).value;
+ return value === '' ? null : Number(value);
+};
+const format = value => new Intl.NumberFormat('en',{maximumFractionDigits:2}).format(value);
+document.getElementById('blend').addEventListener('submit',event => {
+ event.preventDefault();
+ const output = document.getElementById('results');
+ try {
+  const materials = [1,2,3].map(index => Object.fromEntries(fields.map(([name]) => [name,read(name+index)])));
+  const target = read('target');
+  const blend = calculateBlend(materials,target);
+  const lines = [
+   'Blend weight: ' + format(blend.mass) + ' kg',
+   'Moisture: ' + format(blend.moisture) + '%',
+   blend.ratio === null ? 'C:N requires carbon and nitrogen data for all dry material.' : 'Carbon-to-nitrogen ratio: ' + format(blend.ratio) + ':1'
+  ];
+  if (blend.needsDryMaterial) lines.push('The blend is wetter than the target. Recalculate with an added dry material.');
+  if (blend.waterToAdd !== null) lines.push('Water to add for ' + format(target) + '% moisture: ' + format(blend.waterToAdd) + ' litres.');
+  output.removeAttribute('data-error');
+  output.textContent = lines.join('\n');
+ } catch (error) {
+  output.setAttribute('data-error','');
+  output.textContent = error.message;
+ }
+});
+</script>
+</body>
+</html>
